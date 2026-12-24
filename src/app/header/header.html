@@ -1,5 +1,5 @@
 <header>
-  <h1>The hard sudoku</h1>
+  <h1>smrdoku</h1>
   <div class="days">
     <button id="prev" type="button" aria-label="Previous day" [disabled]="!game.hasPrevious()" (click)="game.previousDay()">‹</button>
     <input id="day" type="date" aria-label="Puzzle date" [min]="firstDay" [max]="game.today()" [value]="game.day()" (change)="pickDay($event)" />

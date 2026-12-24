@@ -266,7 +266,7 @@ export class Game {
       action: 'Copy result',
     };
     message.run = async () => {
-      const result = `The hard sudoku, ${this.day()}: solved in ${this.time()} with ${help}`;
+      const result = `smrdoku, ${this.day()}: solved in ${this.time()} with ${help}`;
       try {
         await navigator.clipboard.writeText(result);
         this.message.set({ ...message, action: 'Copied' });
