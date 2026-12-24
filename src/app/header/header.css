@@ -1,0 +1,84 @@
+:host {
+  display: block;
+}
+
+header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 20px;
+}
+
+h1 {
+  font-size: clamp(30px,5vw,40px);
+  line-height: 1.05;
+  font-weight: 600;
+  margin: 0;
+}
+
+.days {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+
+.days button {
+  width: 44px;
+  padding: 0;
+  font-size: 22px;
+  line-height: 1;
+}
+
+.days input {
+  height: 44px;
+  border: 2px solid var(--ink);
+  border-radius: 6px;
+  background: none;
+  padding: 0 8px;
+  font-size: 16px;
+}
+
+.pencil {
+  display: flex;
+  align-items: center;
+  height: 26px;
+  margin: 14px 0 16px;
+  color: #231f1c;
+}
+
+.pencil i {
+  height: 20px;
+  flex: none;
+}
+
+.eraser {
+  width: 20px;
+  background: #f58a9b;
+  border-radius: 8px 0 0 8px;
+}
+
+.ferrule {
+  width: 20px;
+  background: repeating-linear-gradient(90deg,#d5d8da 0 4px,#8f9699 4px 6px);
+}
+
+.wood {
+  display: flex;
+  align-items: center;
+  height: 20px;
+  background: linear-gradient(#e8543f 0 33%,#cf3a27 33% 67%,#a92a1a 67%);
+  color: #fff;
+  font-size: 13px;
+  line-height: 20px;
+  white-space: nowrap;
+  padding-left: 10px;
+  transition: width .4s;
+  min-width: 92px;
+}
+
+.tip {
+  width: 30px;
+  background: linear-gradient(90deg,#f0cfa0 0 66%,light-dark(#231f1c,#a19d98) 66%);
+  clip-path: polygon(0 0,100% 50%,0 100%);
+}

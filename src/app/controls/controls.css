@@ -1,0 +1,86 @@
+:host {
+  display: block;
+}
+
+.side {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.pad {
+  display: grid;
+  grid-template-columns: repeat(9,minmax(0,1fr));
+  gap: 4px;
+}
+
+.pad button {
+  padding: 0;
+  font-size: 24px;
+  line-height: 1;
+  background: var(--board);
+  min-height: 52px;
+}
+
+.pad small {
+  display: block;
+  font-size: 13px;
+  font-weight: 400;
+}
+
+.tools {
+  display: grid;
+  grid-template-columns: repeat(3,minmax(0,1fr));
+  gap: 6px;
+}
+
+.tools button {
+  padding: 4px;
+}
+
+.stat {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  align-items: baseline;
+}
+
+.stat b {
+  font-size: 28px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+
+#say {
+  background: var(--board);
+  border-radius: 6px;
+  padding: 12px 14px;
+}
+
+#say h2 {
+  font-size: 20px;
+  line-height: 1.2;
+  margin: 0 0 4px;
+  font-weight: 600;
+}
+
+#say p {
+  margin: 0 0 10px;
+  font-size: 16px;
+  overflow-wrap: break-word;
+}
+
+#say p:last-child {
+  margin: 0;
+}
+
+@media(min-width:660px) {
+  .pad {
+    grid-template-columns: repeat(3,minmax(0,1fr));
+    gap: 6px;
+  }
+  .tools {
+    grid-template-columns: repeat(2,minmax(0,1fr));
+  }
+}

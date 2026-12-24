@@ -1,0 +1,108 @@
+:host {
+  display: block;
+}
+
+#board {
+  display: grid;
+  grid-template-columns: repeat(9,minmax(0,1fr));
+  aspect-ratio: 1;
+  background: var(--board);
+  border: 3px solid var(--ink);
+  width: 100%;
+  max-width: min(100%,86vh);
+  user-select: none;
+  -webkit-user-select: none;
+  container-type: inline-size;
+}
+
+#board button {
+  all: unset;
+  box-sizing: border-box;
+  position: relative;
+  display: grid;
+  place-items: center;
+  border-right: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+  font-size: 7cqw;
+  line-height: 1;
+  font-weight: 500;
+  cursor: pointer;
+  min-height: 0;
+  aspect-ratio: 1;
+  touch-action: manipulation;
+}
+
+#board .r {
+  border-right: 2px solid var(--ink);
+}
+
+#board .b {
+  border-bottom: 2px solid var(--ink);
+}
+
+#board .re {
+  border-right: 0;
+}
+
+#board .be {
+  border-bottom: 0;
+}
+
+#board .mine {
+  color: var(--mine);
+  font-weight: 400;
+}
+
+#board .peer {
+  background: var(--peer);
+}
+
+#board .same {
+  background: var(--same);
+}
+
+#board .hint {
+  background: var(--hint);
+}
+
+#board .bad {
+  background: var(--pink);
+}
+
+#board .sel {
+  background: var(--sel);
+  color: var(--selink);
+}
+
+#board button:focus-visible {
+  outline: 3px solid var(--mine);
+  outline-offset: -3px;
+  z-index: 1;
+}
+
+.notes {
+  display: grid;
+  grid-template-columns: repeat(3,1fr);
+  width: 92%;
+  height: 92%;
+  place-items: center;
+  font-size: 2.9cqw;
+  font-weight: 500;
+}
+
+.notes .cut {
+  background: var(--pink);
+  color: var(--ink);
+  border-radius: 50%;
+  width: 1.25em;
+  line-height: 1.25em;
+  text-align: center;
+}
+
+.notes .on {
+  background: var(--same);
+  color: var(--ink);
+  border-radius: 3px;
+  width: 1.1em;
+  text-align: center;
+}

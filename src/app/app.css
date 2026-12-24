@@ -1,0 +1,25 @@
+main {
+  max-width: 1040px;
+  margin: auto;
+  padding: 20px max(16px,3vw);
+}
+
+.play {
+  display: grid;
+  grid-template-columns: minmax(0,1fr);
+  gap: 16px;
+}
+
+@media(min-width:660px) {
+  .play {
+    grid-template-columns: minmax(0,1fr) 230px;
+    gap: 22px;
+  }
+}
+
+@media(min-width:900px) {
+  .play {
+    grid-template-columns: minmax(0,640px) minmax(0,1fr);
+    gap: 36px;
+  }
+}

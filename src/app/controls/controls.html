@@ -1,0 +1,38 @@
+<div class="side">
+  <div class="stat">
+    <b id="time">{{ game.time() }}</b>
+    <span id="clues">
+      @if (game.puzzle(); as puzzle) {
+        {{ puzzle.clues }} clues
+      }
+    </span>
+  </div>
+
+  <div class="pad" id="pad" title="Small numbers show how many of each digit are left">
+    @for (item of game.digits(); track item.digit) {
+      <button type="button" [disabled]="game.done()" [attr.aria-label]="item.digit + ', ' + (item.left ? item.left + ' left' : 'all placed')" (click)="game.enter(item.digit)">{{ item.digit }}<small>{{ item.left || '✓' }}</small></button>
+    }
+  </div>
+
+  <div class="tools">
+    <button id="notes" type="button" [attr.aria-pressed]="game.noting()" (click)="game.toggleNoting()">Notes</button>
+    <button id="erase" type="button" [disabled]="game.done()" (click)="game.erase()">Erase</button>
+    <button id="undo" type="button" [disabled]="!game.canUndo()" (click)="game.undo()">Undo</button>
+    <button id="redo" type="button" [disabled]="!game.canRedo()" (click)="game.redo()">Redo</button>
+    <button id="fill" type="button" [disabled]="game.done()" (click)="game.fillNotes()">Fill notes</button>
+    <button id="check" type="button" [disabled]="game.done()" (click)="game.check()">Check</button>
+  </div>
+  <button id="hint" type="button" [disabled]="game.done()" (click)="game.nextHint()">{{ game.hintLabel() }}</button>
+
+  <div role="status">
+    @if (game.message(); as message) {
+      <div id="say">
+        <h2 id="sayh">{{ message.title }}</h2>
+        <p id="sayp">{{ message.text }}</p>
+        @if (message.action) {
+          <button id="act" type="button" (click)="message.run?.()">{{ message.action }}</button>
+        }
+      </div>
+    }
+  </div>
+</div>

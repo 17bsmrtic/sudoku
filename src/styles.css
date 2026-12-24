@@ -1,0 +1,81 @@
+:root {
+  color-scheme: light dark;
+  --bg: light-dark(#ffc928,#221f1b);
+  --ink: light-dark(#231f1c,#f8f0e1);
+  --board: light-dark(#fff,#322e28);
+  --line: light-dark(#b9b2a6,#5d564c);
+  --mine: light-dark(#1540c4,#9dbcff);
+  --same: light-dark(#ffe28a,#6a5411);
+  --peer: light-dark(#f4f1ea,#3b362f);
+  --pink: light-dark(#f58a9b,#a83a4e);
+  --sel: light-dark(#231f1c,#ffc928);
+  --selink: light-dark(#fff,#231f1c);
+  --hint: light-dark(#bcd0ff,#2f4a86);
+}
+
+:root[data-theme=light] {
+  color-scheme: light;
+}
+
+:root[data-theme=dark] {
+  color-scheme: dark;
+}
+
+* {
+  box-sizing: border-box;
+  min-width: 0;
+}
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--ink);
+  font: 17px/1.5 Jost,Futura,"Century Gothic",sans-serif;
+  overflow-x: clip;
+}
+
+button,input {
+  font: inherit;
+  color: inherit;
+}
+
+button {
+  min-height: 44px;
+  border: 2px solid var(--ink);
+  background: none;
+  border-radius: 6px;
+  padding: 4px 12px;
+  cursor: pointer;
+  font-weight: 500;
+  touch-action: manipulation;
+}
+
+button:hover:not(:disabled,[aria-pressed=true]) {
+  background: var(--board);
+}
+
+button:disabled {
+  opacity: .35;
+  cursor: default;
+}
+
+button[aria-pressed=true] {
+  background: var(--ink);
+  color: var(--bg);
+}
+
+:focus-visible {
+  outline: 3px solid var(--mine);
+  outline-offset: 2px;
+}
+
+[hidden] {
+  display: none!important;
+}
+
+@media (prefers-reduced-motion:reduce) {
+  *,*::before,*::after {
+    animation: none!important;
+    transition: none!important;
+  }
+}

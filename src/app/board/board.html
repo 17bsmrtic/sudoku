@@ -1,0 +1,15 @@
+<div id="board" role="group" aria-label="Sudoku board">
+  @for (cell of game.cells(); track cell.index) {
+    <button type="button" [id]="'cell-' + cell.index" [class]="cell.classes" [tabIndex]="cell.index === game.selected() ? 0 : -1" [attr.aria-label]="cell.label" (click)="game.select(cell.index)">
+      @if (cell.value) {
+        {{ cell.value }}
+      } @else if (cell.marks.length) {
+        <span class="notes">
+          @for (mark of cell.marks; track $index) {
+            <span [class]="mark.classes">{{ mark.digit }}</span>
+          }
+        </span>
+      }
+    </button>
+  }
+</div>

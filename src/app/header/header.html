@@ -1,0 +1,11 @@
+<header>
+  <h1>The hard sudoku</h1>
+  <div class="days">
+    <button id="prev" type="button" aria-label="Previous day" [disabled]="!game.hasPrevious()" (click)="game.previousDay()">‹</button>
+    <input id="day" type="date" aria-label="Puzzle date" [min]="firstDay" [max]="game.today()" [value]="game.day()" (change)="pickDay($event)" />
+    <button id="next" type="button" aria-label="Next day" [disabled]="!game.hasNext()" (click)="game.nextDay()">›</button>
+  </div>
+</header>
+<div class="pencil" aria-hidden="true">
+  <i class="eraser"></i><i class="ferrule"></i><span class="wood" id="wood" [style.width]="pencilWidth()">{{ pencilText() }}</span><i class="tip"></i>
+</div>
