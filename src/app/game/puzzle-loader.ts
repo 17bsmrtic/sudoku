@@ -1,5 +1,5 @@
 import { Injectable } from '@angular/core';
-import { generate, Puzzle, VERSION } from './engine';
+import { generate, isCurrent, Puzzle, VERSION } from './engine';
 import { load, save } from './storage';
 
 /** Gets the puzzle for a date: from this browser if it was made before, otherwise from the worker. */
@@ -10,7 +10,7 @@ export class PuzzleLoader {
   async get(date: string): Promise<Puzzle> {
     const key = `hard-sudoku-${VERSION}-puzzle-${date}`;
     const known = load<Puzzle>(key);
-    if (known) return known;
+    if (known && isCurrent(known)) return known;
     const puzzle = await this.make(date);
     save(key, puzzle);
     return puzzle;

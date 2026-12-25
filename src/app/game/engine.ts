@@ -309,6 +309,12 @@ function picked(date: string): Puzzle | null {
   return { date, puzzle, solution: solved.grid, clues: puzzle.filter(Boolean).length, tries: 0, ...rate(solved.steps) };
 }
 
+/** False if a saved puzzle was made before its day was picked, changed or un-picked. */
+export function isCurrent(saved: Puzzle): boolean {
+  const special = PICKED[saved.date];
+  return special ? saved.puzzle.join('') === special : saved.tries > 0;
+}
+
 /** Makes the puzzle for a date such as 2026-12-24. The same date always gives the same puzzle. */
 export function generate(date: string): Puzzle {
   const special = picked(date);

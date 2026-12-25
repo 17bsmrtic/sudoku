@@ -178,7 +178,9 @@ export class Game {
     const puzzle = await this.loader.get(day);
     if (this.day() !== day) return; // The player has already moved to another day.
 
-    const saved = load<SavedGame>(saveKey(day));
+    const stored = load<SavedGame>(saveKey(day));
+    // Progress on a puzzle that has since been replaced doesn't fit the new one.
+    const saved = stored && puzzle.puzzle.every((given, cell) => !given || stored.values[cell] === given) ? stored : null;
     this.position.set({ values: saved?.values ?? [...puzzle.puzzle], notes: saved?.notes ?? Array(81).fill(0) });
     this.seconds.set(saved?.seconds ?? 0);
     this.hintsUsed = saved?.hints ?? 0;
