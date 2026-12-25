@@ -1,0 +1,43 @@
+:host {
+  display: block;
+}
+
+.levels {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+  margin-bottom: 16px;
+}
+
+.levels button {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: center;
+  gap: 0 8px;
+  padding: 6px 4px;
+}
+
+.levels b {
+  font-size: 18px;
+  font-weight: 600;
+}
+
+.levels small {
+  min-height: 1.5em;
+  font-size: 14px;
+  font-weight: 400;
+}
+
+@media (max-width: 600px) {
+  .levels button {
+    flex-direction: column;
+    flex-wrap: nowrap;
+    align-items: center;
+  }
+
+  .levels small {
+    line-height: 1.2;
+    min-height: 1.2em;
+  }
+}

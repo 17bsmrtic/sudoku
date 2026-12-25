@@ -14,9 +14,10 @@ export class Leaderboard {
 
   protected readonly title = computed(() => {
     const day = this.game.day();
-    if (!day || day === this.game.today()) return 'Fastest today';
+    const level = this.game.levelName();
+    if (!day || day === this.game.today()) return `Fastest ${level} today`;
     const [y, m, d] = day.split('-').map(Number);
-    return `Fastest on ${new Date(y, m - 1, d).toLocaleDateString(undefined, { month: 'long', day: 'numeric' })}`;
+    return `Fastest ${level} on ${new Date(y, m - 1, d).toLocaleDateString(undefined, { month: 'long', day: 'numeric' })}`;
   });
 
   protected readonly rows = computed(() => {

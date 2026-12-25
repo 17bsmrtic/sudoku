@@ -1,6 +1,6 @@
 <footer>
   <h2>Hard, but never a guess</h2>
-  <p>Each date makes its own puzzle, the same for everyone. Before it reaches you, a solver that knows only the techniques below has to finish it. Puzzles that need guessing are thrown away, and so are the ones that fall too easily: every day takes at least four advanced steps, two or more of them chains.</p>
+  <p>Every day brings three new puzzles, the same for everyone. Each has one solution, and a solver that knows only the techniques below has to finish it before it gets on the site. The number beside each level is its rating: the total of how advanced every step is. Medium runs from 200 to 400, Hard from 400 to 800, and Dad from 1,000 to 1,500.</p>
   <p>On a keyboard: arrows move, 1 to 9 fill, Shift with a digit writes a note, N switches notes, H gives a hint, and Ctrl or ⌘ Z undoes.</p>
   <button id="reveal" type="button" [attr.aria-pressed]="revealed()" (click)="toggle()">{{ revealed() ? 'Hide' : 'Show' }} what this puzzle needs</button>
   <ul id="tech">

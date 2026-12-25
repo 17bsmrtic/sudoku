@@ -1,4 +1,5 @@
 import { Component, computed, inject, linkedSignal } from '@angular/core';
+import { rate, solveHuman } from '../game/engine';
 import { Game } from '../game/game';
 
 const TECHNIQUES = [
@@ -26,12 +27,19 @@ const FAMILY: Record<string, string> = { 'Naked triple': 'Naked pair', 'Naked qu
 export class Techniques {
   private readonly game = inject(Game);
 
-  /** Counts are a spoiler, so they hide again whenever the day changes. */
-  protected readonly revealed = linkedSignal({ source: this.game.day, computation: () => false });
+  /** Counts are a spoiler, so they hide again whenever the puzzle changes. */
+  protected readonly revealed = linkedSignal({ source: this.game.puzzle, computation: () => false });
+
+  /** Solving takes a moment, so it waits until someone asks. */
+  private readonly counts = computed((): Record<string, number> => {
+    const puzzle = this.game.puzzle();
+    const solved = puzzle && this.revealed() ? solveHuman(puzzle.givens) : null;
+    return solved ? rate(solved.steps).counts : {};
+  });
 
   protected readonly rows = computed(() => {
     const uses = new Map<string, number>();
-    for (const [name, count] of Object.entries(this.game.puzzle()?.counts ?? {})) {
+    for (const [name, count] of Object.entries(this.counts())) {
       const family = FAMILY[name] ?? name;
       uses.set(family, (uses.get(family) ?? 0) + count);
     }

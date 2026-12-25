@@ -1,8 +1,9 @@
 import { computed, Injectable, inject, signal } from '@angular/core';
 import { isNickname, Refused, Scores, tidyNickname } from '../leaderboard/scores';
 import { clock, FIRST_DAY, isPlayable, shiftDay, todayIs } from './dates';
-import { apply, Candidates, candidates, cellName, DIGITS, Grid, nextStep, PEERS, Puzzle, Step, unitName, UNITS, VERSION } from './engine';
-import { PuzzleLoader } from './puzzle-loader';
+import { apply, Candidates, candidates, cellName, DIGITS, Grid, nextStep, PEERS, Step, unitName, UNITS } from './engine';
+import { isLevel, Level, levelName, LEVELS } from './levels';
+import { DayPuzzle, PuzzleLoader } from './puzzle-loader';
 import { load, save } from './storage';
 
 interface Position {
@@ -58,7 +59,18 @@ const bit = (digit: number) => 1 << (digit - 1);
 const has = (mask: number, digit: number) => (mask & bit(digit)) !== 0;
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
 const NICKNAME_KEY = 'smrdoku-nickname';
-const saveKey = (day: string) => `hard-sudoku-${VERSION}-${day}`;
+const LEVEL_KEY = 'smrdoku-level';
+const saveKey = (day: string, level: Level) => `smrdoku-${level}-${day}`;
+/** Where games were saved when each day had a single puzzle. */
+const oldSaveKey = (day: string) => `hard-sudoku-1-${day}`;
+
+const isSolved = (day: string, level: Level) => load<SavedGame>(saveKey(day, level))?.done === true;
+const solvedAny = (day: string) => LEVELS.some(level => isSolved(day, level.id)) || load<SavedGame>(oldSaveKey(day))?.done === true;
+
+function rememberedLevel(): Level {
+  const level = load<string>(LEVEL_KEY);
+  return level && isLevel(level) ? level : 'medium';
+}
 
 /** Thicker lines around the boxes, none doubled at the outside edge. */
 const EDGES = Array.from({ length: 81 }, (_, cell) => {
@@ -76,8 +88,9 @@ export class Game {
   private readonly scores = inject(Scores);
 
   readonly day = signal('');
+  readonly level = signal<Level>(rememberedLevel());
   readonly today = signal(todayIs());
-  readonly puzzle = signal<Puzzle | null>(null);
+  readonly puzzle = signal<DayPuzzle | null>(null);
   readonly selected = signal(40);
   readonly noting = signal(false);
   readonly seconds = signal(0);
@@ -97,7 +110,23 @@ export class Game {
   private readonly wrong = signal<ReadonlySet<number>>(new Set());
   private readonly ranked = signal<RankedGame | null>(null);
   private hintsUsed = 0;
+  /** Counts calls to open(), so a slow load can tell that the player has moved on. */
+  private opened = 0;
 
+  readonly levelName = computed(() => levelName(this.level()));
+  readonly levels = computed(() => {
+    const day = this.day();
+    const current = this.level();
+    const done = this.done();
+    const ratings = this.puzzle()?.ratings;
+    return LEVELS.map(({ id, name }) => ({
+      id,
+      name,
+      current: id === current,
+      solved: id === current ? done : isSolved(day, id),
+      rating: ratings?.[id].toLocaleString() ?? '',
+    }));
+  });
   readonly locked = computed(() => this.done() || this.waiting());
   /** The player's name on this day's board, or null if they aren't on it. */
   readonly placedAs = computed(() => {
@@ -124,30 +153,37 @@ export class Game {
     addEventListener('pagehide', () => this.save());
     addEventListener('hashchange', () => this.openFromAddress());
     document.addEventListener('visibilitychange', () => {
-      if (!document.hidden && this.day()) void this.scores.load(this.day());
+      if (!document.hidden && this.day()) void this.scores.load(this.day(), this.level());
     });
     this.openFromAddress();
   }
 
-  // Choosing a day
+  // Choosing a puzzle
 
-  /** The day lives in the address (#2026-12-24), so any puzzle can be linked to. */
+  /** The puzzle lives in the address (#2026-12-24-dad), so any of them can be linked to. */
   private openFromAddress(): void {
-    const day = location.hash.slice(1);
+    const day = location.hash.slice(1, 11);
+    const named = location.hash.slice(12);
+    const level = isLevel(named) ? named : this.level();
     if (isPlayable(day)) {
-      if (day !== this.day()) void this.open(day);
+      if (day !== this.day() || level !== this.level()) void this.open(day, level);
     } else if (!this.day()) {
-      void this.open(todayIs());
+      void this.open(todayIs(), level);
     }
   }
 
-  goTo(day: string): boolean {
+  goTo(day: string, level = this.level()): boolean {
     if (!isPlayable(day)) return false;
-    if (day !== this.day()) {
-      history.replaceState(null, '', `${location.pathname}${location.search}#${day}`);
-      void this.open(day);
+    if (day !== this.day() || level !== this.level()) {
+      history.replaceState(null, '', `${location.pathname}${location.search}#${day}-${level}`);
+      void this.open(day, level);
     }
     return true;
+  }
+
+  chooseLevel(level: Level): void {
+    save(LEVEL_KEY, level);
+    this.goTo(this.day(), level);
   }
 
   previousDay(): void {
@@ -158,9 +194,11 @@ export class Game {
     this.goTo(shiftDay(this.day(), 1));
   }
 
-  private async open(day: string): Promise<void> {
+  private async open(day: string, level: Level): Promise<void> {
     this.save();
+    const opened = ++this.opened;
     this.day.set(day);
+    this.level.set(level);
     this.puzzle.set(null);
     this.waiting.set(false);
     this.starting.set(false);
@@ -171,32 +209,47 @@ export class Game {
     this.wrong.set(new Set());
     this.past.set([]);
     this.future.set([]);
-    this.message.set({ title: 'Making the puzzle', text: 'Throwing out the easy ones. This takes a moment the first time.' });
+    this.done.set(false);
+    this.message.set(null);
+    void this.scores.load(day, level);
 
-    void this.scores.load(day);
+    let puzzle: DayPuzzle;
+    try {
+      puzzle = await this.loader.get(day, level);
+    } catch {
+      if (this.opened !== opened) return;
+      return this.message.set({
+        title: "This puzzle didn't load",
+        text: 'Check your connection, then try again.',
+        action: 'Try again',
+        run: () => void this.open(day, level),
+      });
+    }
+    if (this.opened !== opened) return;
 
-    const puzzle = await this.loader.get(day);
-    if (this.day() !== day) return; // The player has already moved to another day.
-
-    const stored = load<SavedGame>(saveKey(day));
-    // Progress on a puzzle that has since been replaced doesn't fit the new one.
-    const saved = stored && puzzle.puzzle.every((given, cell) => !given || stored.values[cell] === given) ? stored : null;
-    this.position.set({ values: saved?.values ?? [...puzzle.puzzle], notes: saved?.notes ?? Array(81).fill(0) });
+    const saved = this.findSaved(day, level, puzzle);
+    this.position.set({ values: saved?.values ?? [...puzzle.givens], notes: saved?.notes ?? Array(81).fill(0) });
     this.seconds.set(saved?.seconds ?? 0);
     this.hintsUsed = saved?.hints ?? 0;
     this.done.set(saved?.done ?? false);
     this.ranked.set(saved?.ranked ?? null);
     this.waiting.set(day === todayIs() && this.isUntouched(saved, puzzle));
-    if (puzzle.puzzle[this.selected()]) this.selected.set(puzzle.puzzle.indexOf(0));
+    if (puzzle.givens[this.selected()]) this.selected.set(puzzle.givens.indexOf(0));
     this.puzzle.set(puzzle);
     this.message.set(null);
     if (this.done()) this.congratulate();
     if (this.done() && this.ranked()?.placed === false) this.scoreError.set('Send it again when you are ready.');
   }
 
-  private isUntouched(saved: SavedGame | null, puzzle: Puzzle): boolean {
+  /** Progress only counts if it fits the puzzle, in case that puzzle has since been replaced. */
+  private findSaved(day: string, level: Level, puzzle: DayPuzzle): SavedGame | null {
+    const games = [load<SavedGame>(saveKey(day, level)), load<SavedGame>(oldSaveKey(day))];
+    return games.find(game => game && puzzle.givens.every((given, cell) => !given || game.values[cell] === given)) ?? null;
+  }
+
+  private isUntouched(saved: SavedGame | null, puzzle: DayPuzzle): boolean {
     if (!saved) return true;
-    const blank = saved.values.join() === puzzle.puzzle.join() && saved.notes.every(n => n === 0);
+    const blank = saved.values.join() === puzzle.givens.join() && saved.notes.every(n => n === 0);
     return !saved.started && !saved.done && saved.hints === 0 && blank;
   }
 
@@ -205,21 +258,21 @@ export class Game {
   /** Uncovers today's puzzle. With a nickname, the leaderboard's clock starts too. */
   async start(typed: string): Promise<void> {
     if (!this.waiting() || this.starting()) return;
-    const day = this.day();
+    const opened = this.opened;
     const name = tidyNickname(typed);
     this.startError.set('');
     let notice: Message | null = null;
     if (name) {
       if (!isNickname(name)) return this.startError.set('Use 2 to 16 letters or numbers.');
-      if (this.scores.isTaken(name)) return this.startError.set('Someone already used that nickname today.');
+      if (this.scores.isTaken(name)) return this.startError.set('Someone already used that nickname on this puzzle.');
       this.remember(name);
       this.starting.set(true);
       try {
-        const ticket = await this.scores.start(day);
-        if (this.day() !== day) return;
+        const ticket = await this.scores.start(this.day(), this.level());
+        if (this.opened !== opened) return;
         this.ranked.set({ ticket, startedAt: Date.now(), name, placed: false });
       } catch (error) {
-        if (this.day() !== day) return;
+        if (this.opened !== opened) return;
         const why = error instanceof Refused ? error.message : "The leaderboard can't be reached.";
         notice = { title: 'Playing unranked', text: `${why} You can still solve the puzzle.` };
       }
@@ -235,21 +288,21 @@ export class Game {
   async submitScore(typed = this.ranked()?.name ?? ''): Promise<void> {
     const ranked = this.ranked();
     if (!ranked || ranked.placed || !this.done()) return;
-    const day = this.day();
+    const opened = this.opened;
     const name = tidyNickname(typed);
     if (!isNickname(name)) return this.scoreError.set('Use a nickname of 2 to 16 letters or numbers.');
     this.remember(name);
     try {
       const seconds = await this.scores.finish(ranked.ticket, name, this.position().values);
-      if (this.day() !== day) return;
+      if (this.opened !== opened) return;
       this.seconds.set(seconds);
       this.ranked.set({ ...ranked, name, placed: true });
       this.scoreError.set('');
       this.save();
       this.congratulate();
-      void this.scores.load(day);
+      void this.scores.load(this.day(), this.level());
     } catch (error) {
-      if (this.day() !== day) return;
+      if (this.opened !== opened) return;
       this.scoreError.set(error instanceof Refused ? error.message : "The leaderboard can't be reached. Try again in a moment.");
     }
   }
@@ -327,7 +380,7 @@ export class Game {
   }
 
   private canEdit(cell: number): boolean {
-    return this.isPlaying() && this.puzzle()!.puzzle[cell] === 0;
+    return this.isPlaying() && this.puzzle()!.givens[cell] === 0;
   }
 
   /** Fills a cell and rubs the digit out of the notes of every cell that sees it. */
@@ -365,16 +418,16 @@ export class Game {
 
   private congratulate(): void {
     let streak = 0;
-    for (let day = this.day(); load<SavedGame>(saveKey(day))?.done; day = shiftDay(day, -1)) streak++;
+    for (let day = this.day(); solvedAny(day); day = shiftDay(day, -1)) streak++;
     const help = this.hintsUsed ? plural(this.hintsUsed, 'hint') : 'no hints';
     const run = streak > 1 ? ` That makes ${streak} days in a row.` : '';
     const message: Message = {
       title: `Solved in ${this.time()}`,
-      text: `With ${help}.${this.placedAs() ? ` You're on the leaderboard as ${this.placedAs()}.` : ''}${run} The next puzzle arrives at midnight.`,
+      text: `With ${help}.${this.placedAs() ? ` You're on the leaderboard as ${this.placedAs()}.` : ''}${run} New puzzles arrive at midnight.`,
       action: 'Copy result',
     };
     message.run = async () => {
-      const result = `smrdoku, ${this.day()}: solved in ${this.time()} with ${help}`;
+      const result = `smrdoku ${this.levelName()}, ${this.day()}: solved in ${this.time()} with ${help}`;
       try {
         await navigator.clipboard.writeText(result);
         this.message.set({ ...message, action: 'Copied' });
@@ -505,7 +558,7 @@ export class Game {
     if (hint?.shown) for (const [cell, d] of hint.el) cuts[cell] |= bit(d);
 
     return values.map((value, index) => {
-      const given = puzzle.puzzle[index] !== 0;
+      const given = puzzle.givens[index] !== 0;
       const clash = value !== 0 && PEERS[index].some(p => values[p] === value);
       const classes = [EDGES[index]];
       if (value && !given) classes.push('mine');
@@ -552,6 +605,6 @@ export class Game {
       hints: this.hintsUsed,
       done: this.done(),
     };
-    save(saveKey(this.day()), game);
+    save(saveKey(this.day(), this.level()), game);
   }
 }

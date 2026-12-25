@@ -1,6 +1,6 @@
-// Sudoku engine: a seeded daily generator plus a solver that only uses human techniques.
-// Plain TypeScript with no Angular in it, so the web worker and the page can share it.
-// Any change to generation or solving order changes every day's puzzle, so bump VERSION with it.
+// Sudoku engine: a solver that only uses human techniques, and the rating built on it.
+// Plain TypeScript with no Angular in it, so the site and tools/make-puzzles.ts can share it.
+// Changing the solving order or the weights changes every rating, so remake the puzzles after it.
 
 /** 81 digits, row by row. 0 is an empty cell. */
 export type Grid = number[];
@@ -26,18 +26,9 @@ export interface Rating {
   chained: number;
 }
 
-export interface Puzzle extends Rating {
-  date: string;
-  puzzle: Grid;
-  solution: Grid;
-  clues: number;
-  tries: number;
-}
-
 type Technique = (grid: Grid, cand: Candidates) => Step | undefined;
-type Shuffle = (a: number[]) => number[];
+export type Shuffle = (a: number[]) => number[];
 
-export const VERSION = 1;
 const ALL = 511;
 const bits = (m: number) => { let n = 0; while (m) { m &= m - 1; n++; } return n; };
 const COUNT = Array.from({ length: 512 }, (_, m) => bits(m));
@@ -277,62 +268,11 @@ export function search(puzzle: Grid, max: number, shuffle?: Shuffle): { found: n
   return { found, first };
 }
 
-function rng(text: string) { // FNV-1a hash into mulberry32: integer only, so every browser agrees
-  let h = 2166136261;
-  for (const ch of text) h = Math.imul(h ^ ch.charCodeAt(0), 16777619);
-  return (n: number) => { h = h + 0x6D2B79F5 | 0; let t = Math.imul(h ^ h >>> 15, 1 | h); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) % n; };
-}
-
-function rate(steps: Step[]): Rating {
+/** Adds up how advanced every step is. This total is the rating players see. */
+export function rate(steps: Step[]): Rating {
   const counts: Record<string, number> = {};
   for (const s of steps) counts[s.name] = (counts[s.name] || 0) + 1;
   const score = steps.reduce((a, s) => a + WEIGHT[s.name], 0);
   const hard = steps.filter(s => HARD.has(s.name)).length, chained = steps.filter(s => CHAIN.has(s.name)).length;
   return { counts, score, hard, chained };
-}
-
-const MIN_SCORE = 260, MIN_HARD = 4, MIN_CHAINS = 2, MAX_CHAINS = 8;
-/**
- * Hand-picked puzzles that replace the generated one on special days.
- * The leaderboard checks solves against its own copy, so change the same day in Supabase too:
- *   update smrdoku.puzzles set givens = '...' where day = '...';
- */
-const PICKED: Record<string, string> = {
-  '2026-12-25': '007600000030001000506020004309800506020000030708003401200090603000300050000007800',
-};
-
-function picked(date: string): Puzzle | null {
-  if (!PICKED[date]) return null;
-  const puzzle = [...PICKED[date]].map(Number);
-  const solved = solveHuman(puzzle);
-  if (!solved) return null;
-  return { date, puzzle, solution: solved.grid, clues: puzzle.filter(Boolean).length, tries: 0, ...rate(solved.steps) };
-}
-
-/** False if a saved puzzle was made before its day was picked, changed or un-picked. */
-export function isCurrent(saved: Puzzle): boolean {
-  const special = PICKED[saved.date];
-  return special ? saved.puzzle.join('') === special : saved.tries > 0;
-}
-
-/** Makes the puzzle for a date such as 2026-12-24. The same date always gives the same puzzle. */
-export function generate(date: string): Puzzle {
-  const special = picked(date);
-  if (special) return special;
-  const rand = rng(`hard-sudoku-${VERSION}-${date}`);
-  const shuffle: Shuffle = a => { for (let i = a.length - 1; i > 0; i--) { const j = rand(i + 1); [a[i], a[j]] = [a[j], a[i]]; } return a; };
-  for (let tries = 1; ; tries++) {
-    const solution = search(Array(81).fill(0), 1, shuffle).first!;
-    const puzzle = solution.slice();
-    for (const c of shuffle([...Array(41).keys()])) { // remove clues in half-turn symmetric pairs
-      const a = puzzle[c], b = puzzle[80 - c];
-      puzzle[c] = puzzle[80 - c] = 0;
-      if (search(puzzle, 2).found !== 1) { puzzle[c] = a; puzzle[80 - c] = b; }
-    }
-    const solved = solveHuman(puzzle);
-    if (!solved) continue;
-    const r = rate(solved.steps);
-    if (r.hard >= MIN_HARD && r.chained >= MIN_CHAINS && r.chained <= MAX_CHAINS && r.score >= MIN_SCORE)
-      return { date, puzzle, solution, clues: puzzle.filter(Boolean).length, tries, ...r };
-  }
 }

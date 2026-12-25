@@ -4,6 +4,7 @@ import { Controls } from './controls/controls';
 import { Game } from './game/game';
 import { Header } from './header/header';
 import { Leaderboard } from './leaderboard/leaderboard';
+import { Levels } from './levels/levels';
 import { Techniques } from './techniques/techniques';
 
 const ARROWS: Record<string, [rows: number, columns: number]> = {
@@ -15,7 +16,7 @@ const ARROWS: Record<string, [rows: number, columns: number]> = {
 
 @Component({
   selector: 'app-root',
-  imports: [Header, Board, Controls, Leaderboard, Techniques],
+  imports: [Header, Board, Controls, Leaderboard, Levels, Techniques],
   templateUrl: './app.html',
   styleUrl: './app.css',
   host: { '(document:keydown)': 'onKey($event)' },

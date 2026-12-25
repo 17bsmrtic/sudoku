@@ -1,0 +1,8 @@
+<div class="levels" role="group" aria-label="Difficulty">
+  @for (level of game.levels(); track level.id) {
+    <button type="button" [id]="'level-' + level.id" [attr.aria-pressed]="level.current" (click)="game.chooseLevel(level.id)">
+      <b>{{ level.name }}{{ level.solved ? ' ✓' : '' }}</b>
+      <small>{{ level.rating }}</small>
+    </button>
+  }
+</div>

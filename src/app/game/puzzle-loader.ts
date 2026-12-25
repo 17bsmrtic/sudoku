@@ -1,34 +1,44 @@
 import { Injectable } from '@angular/core';
-import { generate, isCurrent, Puzzle, VERSION } from './engine';
-import { load, save } from './storage';
+import { Grid, search } from './engine';
+import { Level } from './levels';
 
-/** Gets the puzzle for a date: from this browser if it was made before, otherwise from the worker. */
+export interface DayPuzzle {
+  givens: Grid;
+  solution: Grid;
+  clues: number;
+  /** The ratings of all three of the day's puzzles. */
+  ratings: Record<Level, number>;
+}
+
+type Year = Record<string, Record<Level, { givens: string; rating: number }>>;
+
+/** Reads puzzles from public/puzzles, which tools/make-puzzles.ts fills. */
 @Injectable({ providedIn: 'root' })
 export class PuzzleLoader {
-  private worker?: Worker;
+  private readonly years = new Map<string, Promise<Year>>();
 
-  async get(date: string): Promise<Puzzle> {
-    const key = `hard-sudoku-${VERSION}-puzzle-${date}`;
-    const known = load<Puzzle>(key);
-    if (known && isCurrent(known)) return known;
-    const puzzle = await this.make(date);
-    save(key, puzzle);
-    return puzzle;
+  async get(day: string, level: Level): Promise<DayPuzzle> {
+    const levels = (await this.year(day.slice(0, 4)))[day];
+    const givens = [...levels[level].givens].map(Number);
+    return {
+      givens,
+      solution: search(givens, 1).first!,
+      clues: givens.filter(digit => digit > 0).length,
+      ratings: { medium: levels.medium.rating, hard: levels.hard.rating, dad: levels.dad.rating },
+    };
   }
 
-  private make(date: string): Promise<Puzzle> {
-    this.worker?.terminate();
-    return new Promise(resolve => {
-      const onPage = () => setTimeout(() => resolve(generate(date)), 50);
-      try {
-        const worker = new Worker(new URL('./puzzle.worker', import.meta.url), { type: 'module' });
-        this.worker = worker;
-        worker.onmessage = (event: MessageEvent<Puzzle>) => resolve(event.data);
-        worker.onerror = () => onPage();
-        worker.postMessage(date);
-      } catch {
-        onPage();
-      }
-    });
+  private year(name: string): Promise<Year> {
+    let year = this.years.get(name);
+    if (!year) {
+      // no-cache still uses the saved copy, but asks first whether it has changed.
+      year = fetch(`puzzles/${name}.json`, { cache: 'no-cache' }).then(response => {
+        if (!response.ok) throw new Error(`No puzzles for ${name}`);
+        return response.json() as Promise<Year>;
+      });
+      year.catch(() => this.years.delete(name));
+      this.years.set(name, year);
+    }
+    return year;
   }
 }

@@ -1,4 +1,5 @@
 import { Injectable, signal } from '@angular/core';
+import { Level } from '../game/levels';
 
 // Both values are meant to be public. The key can only call the three functions in
 // supabase/leaderboard.sql, which check every score. Never put a secret key (sb_secret_) here.
@@ -17,29 +18,30 @@ export class Refused extends Error {}
 export const isNickname = (name: string) => /^[\p{L}\p{N}][\p{L}\p{N} _.-]{1,15}$/u.test(name);
 export const tidyNickname = (name: string) => name.trim().replace(/\s+/g, ' ');
 
-/** Talks to the leaderboard database and holds the times for the day on screen. */
+/** Talks to the leaderboard database and holds the times for the puzzle on screen. */
 @Injectable({ providedIn: 'root' })
 export class Scores {
   /** null while loading. */
   readonly list = signal<Score[] | null>(null);
   readonly failed = signal(false);
-  private day = '';
+  private shown = '';
 
-  async load(day: string): Promise<void> {
-    if (day !== this.day) this.list.set(null);
-    this.day = day;
+  async load(day: string, level: Level): Promise<void> {
+    const wanted = `${day} ${level}`;
+    if (wanted !== this.shown) this.list.set(null);
+    this.shown = wanted;
     this.failed.set(false);
     try {
-      const list = await this.call<Score[]>('leaderboard', { puzzle_day: day });
-      if (this.day === day) this.list.set(list);
+      const list = await this.call<Score[]>('leaderboard', { puzzle_day: day, puzzle_level: level });
+      if (this.shown === wanted) this.list.set(list);
     } catch {
-      if (this.day === day) this.failed.set(true);
+      if (this.shown === wanted) this.failed.set(true);
     }
   }
 
   /** Starts the database's clock and returns the ticket for this game. */
-  start(day: string): Promise<string> {
-    return this.call<string>('start_game', { puzzle_day: day });
+  start(day: string, level: Level): Promise<string> {
+    return this.call<string>('start_game', { puzzle_day: day, puzzle_level: level });
   }
 
   /** Hands in a finished grid and returns the official time in seconds. */
