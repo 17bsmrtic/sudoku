@@ -292,8 +292,27 @@ function rate(steps: Step[]): Rating {
 }
 
 const MIN_SCORE = 260, MIN_HARD = 4, MIN_CHAINS = 2, MAX_CHAINS = 8;
+/**
+ * Hand-picked puzzles that replace the generated one on special days.
+ * The leaderboard checks solves against its own copy, so change the same day in Supabase too:
+ *   update smrdoku.puzzles set givens = '...' where day = '...';
+ */
+const PICKED: Record<string, string> = {
+  '2026-12-25': '007600000030001000506020004309800506020000030708003401200090603000300050000007800',
+};
+
+function picked(date: string): Puzzle | null {
+  if (!PICKED[date]) return null;
+  const puzzle = [...PICKED[date]].map(Number);
+  const solved = solveHuman(puzzle);
+  if (!solved) return null;
+  return { date, puzzle, solution: solved.grid, clues: puzzle.filter(Boolean).length, tries: 0, ...rate(solved.steps) };
+}
+
 /** Makes the puzzle for a date such as 2026-12-24. The same date always gives the same puzzle. */
 export function generate(date: string): Puzzle {
+  const special = picked(date);
+  if (special) return special;
   const rand = rng(`hard-sudoku-${VERSION}-${date}`);
   const shuffle: Shuffle = a => { for (let i = a.length - 1; i > 0; i--) { const j = rand(i + 1); [a[i], a[j]] = [a[j], a[i]]; } return a; };
   for (let tries = 1; ; tries++) {

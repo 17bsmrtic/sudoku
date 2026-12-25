@@ -20,6 +20,7 @@ The site lands in `dist/hard-sudoku/browser`. Its paths are relative, so it work
 ## Where things are
 
 - `src/app/game/engine.ts`: makes and solves puzzles. Difficulty is set by `MIN_SCORE`, `MIN_HARD`, `MIN_CHAINS` and `MAX_CHAINS`. If you change them, or anything else that affects generation, raise `VERSION`: every day's puzzle changes, and saved games start again.
+  To choose one day's puzzle yourself, add it to `PICKED` in the same file and update that day in Supabase.
 - `src/app/game/game.ts`: the state and rules of the game, as signals.
 - `src/app/game/puzzle.worker.ts`: runs the generator off the main thread.
 - `src/app/header`, `board`, `controls`, `techniques`: the parts of the page.
