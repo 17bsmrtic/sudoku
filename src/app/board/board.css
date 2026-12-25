@@ -2,6 +2,68 @@
   display: block;
 }
 
+.frame {
+  position: relative;
+  max-width: min(100%,86vh);
+}
+
+.start {
+  position: absolute;
+  z-index: 2;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: min(320px, 90%);
+  display: grid;
+  gap: 8px;
+  padding: 18px;
+  background: var(--board);
+  border: 3px solid var(--ink);
+}
+
+.start h2 {
+  font-size: 28px;
+  line-height: 1.1;
+  font-weight: 600;
+  margin: 0;
+}
+
+.start p {
+  margin: 0;
+  line-height: 1.35;
+}
+
+.start label {
+  font-weight: 600;
+}
+
+.start small {
+  font-size: 14px;
+}
+
+.start .error {
+  background: var(--pink);
+  padding: 6px 8px;
+}
+
+.start input {
+  width: 100%;
+  height: 44px;
+  border: 2px solid var(--ink);
+  border-radius: 6px;
+  background: none;
+  padding: 0 10px;
+}
+
+.start button {
+  background: var(--ink);
+  color: var(--board);
+}
+
+.start button:hover:not(:disabled) {
+  background: var(--mine);
+}
+
 #board {
   display: grid;
   grid-template-columns: repeat(9,minmax(0,1fr));
@@ -9,7 +71,6 @@
   background: var(--board);
   border: 3px solid var(--ink);
   width: 100%;
-  max-width: min(100%,86vh);
   user-select: none;
   -webkit-user-select: none;
   container-type: inline-size;

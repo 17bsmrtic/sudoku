@@ -1,4 +1,5 @@
 import { computed, Injectable, inject, signal } from '@angular/core';
+import { isNickname, Refused, Scores, tidyNickname } from '../leaderboard/scores';
 import { clock, FIRST_DAY, isPlayable, shiftDay, todayIs } from './dates';
 import { apply, Candidates, candidates, cellName, DIGITS, Grid, nextStep, PEERS, Puzzle, Step, unitName, UNITS, VERSION } from './engine';
 import { PuzzleLoader } from './puzzle-loader';
@@ -9,7 +10,18 @@ interface Position {
   notes: Candidates;
 }
 
+/** A game being timed by the leaderboard's database. */
+interface RankedGame {
+  ticket: string;
+  startedAt: number;
+  name: string;
+  placed: boolean;
+}
+
 interface SavedGame extends Position {
+  /** Missing in games saved before the leaderboard existed. */
+  started?: boolean;
+  ranked?: RankedGame | null;
   seconds: number;
   hints: number;
   done: boolean;
@@ -45,6 +57,7 @@ const ONE_TO_NINE = [1, 2, 3, 4, 5, 6, 7, 8, 9];
 const bit = (digit: number) => 1 << (digit - 1);
 const has = (mask: number, digit: number) => (mask & bit(digit)) !== 0;
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
+const NICKNAME_KEY = 'smrdoku-nickname';
 const saveKey = (day: string) => `hard-sudoku-${VERSION}-${day}`;
 
 /** Thicker lines around the boxes, none doubled at the outside edge. */
@@ -60,6 +73,7 @@ const EDGES = Array.from({ length: 81 }, (_, cell) => {
 @Injectable({ providedIn: 'root' })
 export class Game {
   private readonly loader = inject(PuzzleLoader);
+  private readonly scores = inject(Scores);
 
   readonly day = signal('');
   readonly today = signal(todayIs());
@@ -69,14 +83,27 @@ export class Game {
   readonly seconds = signal(0);
   readonly done = signal(false);
   readonly message = signal<Message | null>(null);
+  /** True while today's puzzle is covered, before the player presses Start. */
+  readonly waiting = signal(false);
+  readonly starting = signal(false);
+  readonly startError = signal('');
+  readonly scoreError = signal('');
+  readonly nickname = signal(load<string>(NICKNAME_KEY) ?? '');
 
   private readonly position = signal<Position>({ values: Array(81).fill(0), notes: Array(81).fill(0) });
   private readonly past = signal<Position[]>([]);
   private readonly future = signal<Position[]>([]);
   private readonly hint = signal<Hint | null>(null);
   private readonly wrong = signal<ReadonlySet<number>>(new Set());
+  private readonly ranked = signal<RankedGame | null>(null);
   private hintsUsed = 0;
 
+  readonly locked = computed(() => this.done() || this.waiting());
+  /** The player's name on this day's board, or null if they aren't on it. */
+  readonly placedAs = computed(() => {
+    const ranked = this.ranked();
+    return ranked?.placed ? ranked.name : null;
+  });
   readonly canUndo = computed(() => !this.done() && this.past().length > 0);
   readonly canRedo = computed(() => !this.done() && this.future().length > 0);
   readonly hasPrevious = computed(() => this.day() > FIRST_DAY);
@@ -96,6 +123,9 @@ export class Game {
     setInterval(() => this.tick(), 1000);
     addEventListener('pagehide', () => this.save());
     addEventListener('hashchange', () => this.openFromAddress());
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden && this.day()) void this.scores.load(this.day());
+    });
     this.openFromAddress();
   }
 
@@ -132,11 +162,18 @@ export class Game {
     this.save();
     this.day.set(day);
     this.puzzle.set(null);
+    this.waiting.set(false);
+    this.starting.set(false);
+    this.startError.set('');
+    this.scoreError.set('');
+    this.ranked.set(null);
     this.hint.set(null);
     this.wrong.set(new Set());
     this.past.set([]);
     this.future.set([]);
     this.message.set({ title: 'Making the puzzle', text: 'Throwing out the easy ones. This takes a moment the first time.' });
+
+    void this.scores.load(day);
 
     const puzzle = await this.loader.get(day);
     if (this.day() !== day) return; // The player has already moved to another day.
@@ -146,10 +183,78 @@ export class Game {
     this.seconds.set(saved?.seconds ?? 0);
     this.hintsUsed = saved?.hints ?? 0;
     this.done.set(saved?.done ?? false);
+    this.ranked.set(saved?.ranked ?? null);
+    this.waiting.set(day === todayIs() && this.isUntouched(saved, puzzle));
     if (puzzle.puzzle[this.selected()]) this.selected.set(puzzle.puzzle.indexOf(0));
     this.puzzle.set(puzzle);
     this.message.set(null);
     if (this.done()) this.congratulate();
+    if (this.done() && this.ranked()?.placed === false) this.scoreError.set('Send it again when you are ready.');
+  }
+
+  private isUntouched(saved: SavedGame | null, puzzle: Puzzle): boolean {
+    if (!saved) return true;
+    const blank = saved.values.join() === puzzle.puzzle.join() && saved.notes.every(n => n === 0);
+    return !saved.started && !saved.done && saved.hints === 0 && blank;
+  }
+
+  // Starting and ranking
+
+  /** Uncovers today's puzzle. With a nickname, the leaderboard's clock starts too. */
+  async start(typed: string): Promise<void> {
+    if (!this.waiting() || this.starting()) return;
+    const day = this.day();
+    const name = tidyNickname(typed);
+    this.startError.set('');
+    let notice: Message | null = null;
+    if (name) {
+      if (!isNickname(name)) return this.startError.set('Use 2 to 16 letters or numbers.');
+      if (this.scores.isTaken(name)) return this.startError.set('Someone already used that nickname today.');
+      this.remember(name);
+      this.starting.set(true);
+      try {
+        const ticket = await this.scores.start(day);
+        if (this.day() !== day) return;
+        this.ranked.set({ ticket, startedAt: Date.now(), name, placed: false });
+      } catch (error) {
+        if (this.day() !== day) return;
+        const why = error instanceof Refused ? error.message : "The leaderboard can't be reached.";
+        notice = { title: 'Playing unranked', text: `${why} You can still solve the puzzle.` };
+      }
+      this.starting.set(false);
+    }
+    this.seconds.set(0);
+    this.waiting.set(false);
+    this.message.set(notice);
+    this.save();
+  }
+
+  /** Puts a solved game on the leaderboard. Also used to try again after a problem. */
+  async submitScore(typed = this.ranked()?.name ?? ''): Promise<void> {
+    const ranked = this.ranked();
+    if (!ranked || ranked.placed || !this.done()) return;
+    const day = this.day();
+    const name = tidyNickname(typed);
+    if (!isNickname(name)) return this.scoreError.set('Use a nickname of 2 to 16 letters or numbers.');
+    this.remember(name);
+    try {
+      const seconds = await this.scores.finish(ranked.ticket, name, this.position().values);
+      if (this.day() !== day) return;
+      this.seconds.set(seconds);
+      this.ranked.set({ ...ranked, name, placed: true });
+      this.scoreError.set('');
+      this.save();
+      this.congratulate();
+      void this.scores.load(day);
+    } catch (error) {
+      if (this.day() !== day) return;
+      this.scoreError.set(error instanceof Refused ? error.message : "The leaderboard can't be reached. Try again in a moment.");
+    }
+  }
+
+  private remember(name: string): void {
+    this.nickname.set(name);
+    save(NICKNAME_KEY, name);
   }
 
   // Playing
@@ -216,7 +321,7 @@ export class Game {
   }
 
   private isPlaying(): boolean {
-    return this.puzzle() !== null && !this.done();
+    return this.puzzle() !== null && !this.locked();
   }
 
   private canEdit(cell: number): boolean {
@@ -250,6 +355,7 @@ export class Game {
       this.done.set(true);
       this.save();
       this.congratulate();
+      void this.submitScore();
     } else {
       this.save();
     }
@@ -262,7 +368,7 @@ export class Game {
     const run = streak > 1 ? ` That makes ${streak} days in a row.` : '';
     const message: Message = {
       title: `Solved in ${this.time()}`,
-      text: `With ${help}.${run} The next puzzle arrives at midnight.`,
+      text: `With ${help}.${this.placedAs() ? ` You're on the leaderboard as ${this.placedAs()}.` : ''}${run} The next puzzle arrives at midnight.`,
       action: 'Copy result',
     };
     message.run = async () => {
@@ -307,6 +413,7 @@ export class Game {
     if (hint?.shown) return this.applyHint(hint);
     if (hint) return this.showHint(hint);
     if (this.mistakes().length) return this.check();
+    if (this.ranked()) return this.warnAboutHints();
 
     const found = this.findHint();
     if (!found) return;
@@ -319,6 +426,18 @@ export class Game {
       text: (found.put ? 'A digit can be placed.' : 'Some candidates can go.') + place,
       action: 'Show me',
       run: () => this.nextHint(),
+    });
+  }
+
+  private warnAboutHints(): void {
+    this.message.set({
+      title: 'Hints take you off the leaderboard',
+      text: 'You can still finish the puzzle, but this time will not be ranked.',
+      action: 'Use a hint anyway',
+      run: () => {
+        this.ranked.set(null);
+        this.nextHint();
+      },
     });
   }
 
@@ -367,7 +486,10 @@ export class Game {
 
   private viewCells(): CellView[] {
     const puzzle = this.puzzle();
-    if (!puzzle) return EDGES.map((classes, index) => ({ index, value: 0, classes, label: 'Loading', marks: [] }));
+    if (!puzzle || this.waiting()) {
+      const label = puzzle ? 'Hidden until you start' : 'Loading';
+      return EDGES.map((classes, index) => ({ index, value: 0, classes, label, marks: [] }));
+    }
 
     const { values, notes } = this.position();
     const selected = this.selected();
@@ -410,14 +532,24 @@ export class Game {
 
   private tick(): void {
     this.today.set(todayIs());
-    if (!this.isPlaying() || document.hidden) return;
-    this.seconds.update(s => s + 1);
+    if (!this.isPlaying()) return;
+    const ranked = this.ranked();
+    if (ranked) this.seconds.set(Math.max(0, Math.floor((Date.now() - ranked.startedAt) / 1000)));
+    else if (document.hidden) return;
+    else this.seconds.update(s => s + 1);
     if (this.seconds() % 5 === 0) this.save();
   }
 
   private save(): void {
-    if (!this.puzzle()) return;
-    const game: SavedGame = { ...this.position(), seconds: this.seconds(), hints: this.hintsUsed, done: this.done() };
+    if (!this.puzzle() || this.waiting()) return;
+    const game: SavedGame = {
+      ...this.position(),
+      started: true,
+      ranked: this.ranked(),
+      seconds: this.seconds(),
+      hints: this.hintsUsed,
+      done: this.done(),
+    };
     save(saveKey(this.day()), game);
   }
 }

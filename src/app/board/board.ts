@@ -8,4 +8,10 @@ import { Game } from '../game/game';
 })
 export class Board {
   protected readonly game = inject(Game);
+
+  protected start(event: Event): void {
+    event.preventDefault();
+    const input = (event.target as HTMLFormElement).elements.namedItem('nickname') as HTMLInputElement;
+    void this.game.start(input.value);
+  }
 }

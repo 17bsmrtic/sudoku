@@ -23,6 +23,8 @@ The site lands in `dist/hard-sudoku/browser`. Its paths are relative, so it work
 - `src/app/game/game.ts`: the state and rules of the game, as signals.
 - `src/app/game/puzzle.worker.ts`: runs the generator off the main thread.
 - `src/app/header`, `board`, `controls`, `techniques`: the parts of the page.
+- `src/app/leaderboard`: the leaderboard and its connection to Supabase.
+- `supabase/leaderboard.sql`: the database's tables, rules and puzzles through 2029. Run it in Supabase's SQL Editor to set up or update the database.
 - `src/styles.css`: colours, for light and dark, and shared button styles.
 
 Progress is kept in the browser's localStorage. A day can be linked to with its date, such as `#2026-12-24`.

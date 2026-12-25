@@ -1,0 +1,28 @@
+<section aria-labelledby="fastest">
+  <h2 id="fastest">{{ title() }}</h2>
+
+  @if (game.scoreError(); as error) {
+    <form id="retry" (submit)="retry($event)">
+      <p role="alert">Your time isn't on the board yet. {{ error }}</p>
+      <label for="retry-name">Nickname</label>
+      <input id="retry-name" name="nickname" type="text" maxlength="16" autocomplete="nickname" [value]="game.nickname()" />
+      <button type="submit">Send my time</button>
+    </form>
+  }
+
+  @if (scores.failed()) {
+    <p>The leaderboard can't be reached right now. The puzzle still works without it.</p>
+  } @else if (!scores.list()) {
+    <p>Loading times</p>
+  } @else if (rows().length) {
+    <ol id="times">
+      @for (row of rows(); track $index) {
+        <li [class]="row.mine ? 'mine' : ''">
+          <span>{{ row.place }}</span><b>{{ row.nickname }}</b><span>{{ row.time }}</span>
+        </li>
+      }
+    </ol>
+  } @else {
+    <p>{{ game.day() === game.today() ? 'No times yet. Yours could be the first.' : 'Nobody set a ranked time that day.' }}</p>
+  }
+</section>

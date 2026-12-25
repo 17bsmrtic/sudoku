@@ -1,3 +1,17 @@
+<div class="frame">
+@if (game.waiting()) {
+  <form class="start" (submit)="start($event)">
+    <h2>Ready?</h2>
+    <p>The clock starts when you do, and keeps running if you leave.</p>
+    <label for="nickname">Nickname for the leaderboard</label>
+    <input id="nickname" name="nickname" type="text" maxlength="16" autocomplete="nickname" [value]="game.nickname()" />
+    @if (game.startError(); as error) {
+      <p class="error" role="alert">{{ error }}</p>
+    }
+    <button id="start" type="submit" [disabled]="game.starting()">{{ game.starting() ? 'Starting' : 'Start' }}</button>
+    <small>Leave the name empty to play unranked.</small>
+  </form>
+}
 <div id="board" role="group" aria-label="Sudoku board">
   @for (cell of game.cells(); track cell.index) {
     <button type="button" [id]="'cell-' + cell.index" [class]="cell.classes" [tabIndex]="cell.index === game.selected() ? 0 : -1" [attr.aria-label]="cell.label" (click)="game.select(cell.index)">
@@ -12,4 +26,5 @@
       }
     </button>
   }
+</div>
 </div>

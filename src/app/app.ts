@@ -3,6 +3,7 @@ import { Board } from './board/board';
 import { Controls } from './controls/controls';
 import { Game } from './game/game';
 import { Header } from './header/header';
+import { Leaderboard } from './leaderboard/leaderboard';
 import { Techniques } from './techniques/techniques';
 
 const ARROWS: Record<string, [rows: number, columns: number]> = {
@@ -14,7 +15,7 @@ const ARROWS: Record<string, [rows: number, columns: number]> = {
 
 @Component({
   selector: 'app-root',
-  imports: [Header, Board, Controls, Techniques],
+  imports: [Header, Board, Controls, Leaderboard, Techniques],
   templateUrl: './app.html',
   styleUrl: './app.css',
   host: { '(document:keydown)': 'onKey($event)' },
@@ -23,7 +24,7 @@ export class App {
   private readonly game = inject(Game);
 
   protected onKey(event: KeyboardEvent): void {
-    // The date box needs its own keys.
+    // The date and nickname boxes need their own keys.
     if (!this.game.puzzle() || event.target instanceof HTMLInputElement) return;
     if (this.runKey(event)) event.preventDefault();
   }
