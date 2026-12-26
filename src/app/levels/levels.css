@@ -41,3 +41,16 @@
     min-height: 1.2em;
   }
 }
+
+/* The Dad button burns while it is selected. The fire sits between the button and its words. */
+#level-dad {
+  position: relative;
+  isolation: isolate;
+}
+
+#level-dad[aria-pressed='true'] {
+  background: linear-gradient(#8a1d0c, #3a0d06);
+  border-color: transparent;
+  color: #fff;
+  text-shadow: 0 0 3px #1c0502, 0 1px 6px #1c0502, 0 0 14px #1c0502;
+}

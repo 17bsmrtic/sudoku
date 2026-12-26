@@ -1,5 +1,5 @@
 :root {
-  color-scheme: light dark;
+  color-scheme: dark;
   --bg: light-dark(#ffc928,#221f1b);
   --ink: light-dark(#231f1c,#f8f0e1);
   --board: light-dark(#fff,#322e28);
@@ -24,10 +24,6 @@
 
 :root[data-theme=light] {
   color-scheme: light;
-}
-
-:root[data-theme=dark] {
-  color-scheme: dark;
 }
 
 * {

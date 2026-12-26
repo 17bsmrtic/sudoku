@@ -1,7 +1,13 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-theme="dark">
   <head>
     <meta charset="utf-8" />
+    <script>
+      // Here, not in the app, so a light page never flashes dark first.
+      try {
+        if (localStorage.getItem('smrdoku-theme') === '"light"') document.documentElement.dataset.theme = 'light';
+      } catch {}
+    </script>
     <title>smrdoku</title>
     <base href="/" />
     <meta name="description" content="Three sudokus a day, from tricky to brutal, always solvable by logic." />

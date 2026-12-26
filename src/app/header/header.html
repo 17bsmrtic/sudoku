@@ -5,6 +5,7 @@
     <input id="day" type="date" aria-label="Puzzle date" [min]="firstDay" [max]="game.today()" [value]="game.day()" (change)="pickDay($event)" />
     <button id="next" type="button" aria-label="Next day" [disabled]="!game.hasNext()" (click)="game.nextDay()">›</button>
   </div>
+  <button id="theme" type="button" [attr.aria-label]="look.theme() === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'" (click)="look.toggle()">{{ look.theme() === 'dark' ? 'Light' : 'Dark' }}</button>
 </header>
 <div class="pencil" aria-hidden="true">
   <i class="eraser"></i><i class="ferrule"></i><span class="wood" id="wood" [style.width]="pencilWidth()">{{ pencilText() }}</span><i class="tip"></i>

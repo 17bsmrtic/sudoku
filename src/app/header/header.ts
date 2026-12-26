@@ -1,6 +1,7 @@
 import { Component, computed, inject } from '@angular/core';
 import { FIRST_DAY } from '../game/dates';
 import { Game } from '../game/game';
+import { ThemeChoice } from '../theme';
 
 @Component({
   selector: 'app-header',
@@ -9,6 +10,7 @@ import { Game } from '../game/game';
 })
 export class Header {
   protected readonly game = inject(Game);
+  protected readonly look = inject(ThemeChoice);
   protected readonly firstDay = FIRST_DAY;
 
   protected readonly pencilText = computed(() => {

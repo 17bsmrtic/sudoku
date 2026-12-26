@@ -1,4 +1,6 @@
 main {
+  /* The fire on the Dad button reaches past the edge of a phone's screen. */
+  overflow-x: clip;
   max-width: 1040px;
   margin: auto;
   padding: 20px max(16px,3vw);
