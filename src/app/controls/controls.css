@@ -30,12 +30,21 @@
 
 .tools {
   display: grid;
-  grid-template-columns: repeat(3,minmax(0,1fr));
+  grid-template-columns: repeat(4,minmax(0,1fr));
   gap: 6px;
 }
 
 .tools button {
-  padding: 4px;
+  padding: 4px 0;
+  font-size: 16px;
+}
+
+#paints button {
+  color: var(--ink);
+}
+
+#paints button:hover:not(:disabled) {
+  box-shadow: inset 0 0 0 3px var(--ink);
 }
 
 .stat {
@@ -82,5 +91,8 @@
   }
   .tools {
     grid-template-columns: repeat(2,minmax(0,1fr));
+  }
+  .tools button {
+    font-size: 17px;
   }
 }

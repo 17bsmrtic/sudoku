@@ -43,16 +43,19 @@ export class App {
 
     const arrow = ARROWS[event.key];
     if (arrow) {
-      const cell = this.game.move(...arrow);
+      const cell = this.game.move(...arrow, event.shiftKey);
       document.getElementById(`cell-${cell}`)?.focus();
       return true;
     }
     // event.code, because Shift turns the 1 key into "!".
     const digit = /^(?:Digit|Numpad)([1-9])$/.exec(event.code)?.[1];
-    if (digit) this.game.enter(Number(digit), this.game.noting() !== event.shiftKey);
+    if (digit && this.game.coloring()) this.game.paint(Number(digit));
+    else if (digit) this.game.enter(Number(digit), this.game.noting() !== event.shiftKey);
     else if (key === 'backspace' || key === 'delete' || key === '0') this.game.erase();
     else if (key === 'n') this.game.toggleNoting();
+    else if (key === 'c') this.game.toggleColoring();
     else if (key === 'h') this.game.nextHint();
+    else if (key === 'escape') this.game.select(this.game.selected());
     else return false;
     return true;
   }

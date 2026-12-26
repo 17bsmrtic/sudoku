@@ -11,6 +11,15 @@
   --sel: light-dark(#231f1c,#ffc928);
   --selink: light-dark(#fff,#231f1c);
   --hint: light-dark(#bcd0ff,#2f4a86);
+  --paint-1: light-dark(#ffab66,#94531c);
+  --paint-2: light-dark(#dcf26b,#66731a);
+  --paint-3: light-dark(#93d18c,#38703a);
+  --paint-4: light-dark(#7fdcd2,#1c6f6a);
+  --paint-5: light-dark(#9cc3ff,#2f5a99);
+  --paint-6: light-dark(#c9b0ff,#5d47a0);
+  --paint-7: light-dark(#f2a3ee,#86408a);
+  --paint-8: light-dark(#d0a57e,#6e4b2e);
+  --paint-9: light-dark(#c4beb4,#68625a);
 }
 
 :root[data-theme=light] {

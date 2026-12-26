@@ -1,5 +1,6 @@
 import { computed, Injectable, inject, signal } from '@angular/core';
 import { isNickname, Refused, Scores, tidyNickname } from '../leaderboard/scores';
+import { COLOR_NAMES, paintCell } from './colors';
 import { clock, FIRST_DAY, isPlayable, shiftDay, todayIs } from './dates';
 import { apply, Candidates, candidates, cellName, DIGITS, Grid, nextStep, PEERS, Step, unitName, UNITS } from './engine';
 import { isLevel, Level, levelName, LEVELS } from './levels';
@@ -9,6 +10,8 @@ import { load, save } from './storage';
 interface Position {
   values: Grid;
   notes: Candidates;
+  /** Which colors each cell has. Bit 0 is color 1, bit 8 is color 9. */
+  colors: number[];
 }
 
 /** A game being timed by the leaderboard's database. */
@@ -19,7 +22,9 @@ interface RankedGame {
   placed: boolean;
 }
 
-interface SavedGame extends Position {
+interface SavedGame extends Omit<Position, 'colors'> {
+  /** Missing in games saved before cells could be colored. */
+  colors?: number[];
   /** Missing in games saved before the leaderboard existed. */
   started?: boolean;
   ranked?: RankedGame | null;
@@ -52,6 +57,8 @@ export interface CellView {
   classes: string;
   label: string;
   marks: Mark[];
+  /** The CSS background for the player's colors. */
+  paint: string | null;
 }
 
 const ONE_TO_NINE = [1, 2, 3, 4, 5, 6, 7, 8, 9];
@@ -59,6 +66,7 @@ const bit = (digit: number) => 1 << (digit - 1);
 const has = (mask: number, digit: number) => (mask & bit(digit)) !== 0;
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
 const NICKNAME_KEY = 'smrdoku-nickname';
+const sameDigits = (a: Position, b: Position) => a.values.join() === b.values.join() && a.notes.join() === b.notes.join();
 const LEVEL_KEY = 'smrdoku-level';
 const saveKey = (day: string, level: Level) => `smrdoku-${level}-${day}`;
 /** Where games were saved when each day had a single puzzle. */
@@ -91,8 +99,11 @@ export class Game {
   readonly level = signal<Level>(rememberedLevel());
   readonly today = signal(todayIs());
   readonly puzzle = signal<DayPuzzle | null>(null);
+  /** The cell the keyboard moves from. It is always part of the selection. */
   readonly selected = signal(40);
+  readonly selection = signal<ReadonlySet<number>>(new Set([40]));
   readonly noting = signal(false);
+  readonly coloring = signal(false);
   readonly seconds = signal(0);
   readonly done = signal(false);
   readonly message = signal<Message | null>(null);
@@ -103,7 +114,7 @@ export class Game {
   readonly scoreError = signal('');
   readonly nickname = signal(load<string>(NICKNAME_KEY) ?? '');
 
-  private readonly position = signal<Position>({ values: Array(81).fill(0), notes: Array(81).fill(0) });
+  private readonly position = signal<Position>({ values: Array(81).fill(0), notes: Array(81).fill(0), colors: Array(81).fill(0) });
   private readonly past = signal<Position[]>([]);
   private readonly future = signal<Position[]>([]);
   private readonly hint = signal<Hint | null>(null);
@@ -228,13 +239,17 @@ export class Game {
     if (this.opened !== opened) return;
 
     const saved = this.findSaved(day, level, puzzle);
-    this.position.set({ values: saved?.values ?? [...puzzle.givens], notes: saved?.notes ?? Array(81).fill(0) });
+    this.position.set({
+      values: saved?.values ?? [...puzzle.givens],
+      notes: saved?.notes ?? Array(81).fill(0),
+      colors: saved?.colors ?? Array(81).fill(0),
+    });
     this.seconds.set(saved?.seconds ?? 0);
     this.hintsUsed = saved?.hints ?? 0;
     this.done.set(saved?.done ?? false);
     this.ranked.set(saved?.ranked ?? null);
     this.waiting.set(day === todayIs() && this.isUntouched(saved, puzzle));
-    if (puzzle.givens[this.selected()]) this.selected.set(puzzle.givens.indexOf(0));
+    this.select(puzzle.givens[this.selected()] ? puzzle.givens.indexOf(0) : this.selected());
     this.puzzle.set(puzzle);
     this.message.set(null);
     if (this.done()) this.congratulate();
@@ -316,42 +331,86 @@ export class Game {
 
   select(cell: number): void {
     this.selected.set(cell);
+    this.selection.set(new Set([cell]));
+  }
+
+  /** Adds a cell to the selection, as when dragging across the board. */
+  selectAlso(cell: number): void {
+    this.selected.set(cell);
+    if (!this.selection().has(cell)) this.selection.update(cells => new Set([...cells, cell]));
+  }
+
+  /** Adds or removes one cell, as with Ctrl and a click. The last cell always stays. */
+  toggleSelect(cell: number): void {
+    const rest = [...this.selection()].filter(other => other !== cell);
+    if (rest.length === this.selection().size) return this.selectAlso(cell);
+    if (!rest.length) return;
+    this.selected.set(rest[rest.length - 1]);
+    this.selection.set(new Set(rest));
   }
 
   /** Moves the selection, wrapping at the edges, and returns the new cell. */
-  move(rows: number, columns: number): number {
-    const cell = this.selected();
-    const row = (Math.floor(cell / 9) + rows + 9) % 9;
-    const column = ((cell % 9) + columns + 9) % 9;
-    this.selected.set(row * 9 + column);
-    return this.selected();
+  move(rows: number, columns: number, extend: boolean): number {
+    const from = this.selected();
+    const row = (Math.floor(from / 9) + rows + 9) % 9;
+    const column = ((from % 9) + columns + 9) % 9;
+    const cell = row * 9 + column;
+    if (extend) this.selectAlso(cell);
+    else this.select(cell);
+    return cell;
   }
 
   toggleNoting(): void {
     this.noting.update(on => !on);
+    this.coloring.set(false);
   }
 
+  toggleColoring(): void {
+    this.coloring.update(on => !on);
+    this.noting.set(false);
+  }
+
+  /** Writes a digit or note in every selected cell. Doing it again takes it back out. */
   enter(digit: number, asNote = this.noting()): void {
-    const cell = this.selected();
-    if (!this.canEdit(cell)) return;
+    if (!this.isPlaying()) return;
+    const cells = this.editableCells();
     this.change(({ values, notes }) => {
       if (asNote) {
-        if (!values[cell]) notes[cell] ^= bit(digit);
-      } else if (values[cell] === digit) {
-        values[cell] = 0;
+        const open = cells.filter(cell => !values[cell]);
+        const all = open.every(cell => has(notes[cell], digit));
+        for (const cell of open) notes[cell] = all ? notes[cell] & ~bit(digit) : notes[cell] | bit(digit);
+      } else if (cells.every(cell => values[cell] === digit)) {
+        for (const cell of cells) values[cell] = 0;
       } else {
-        this.place(values, notes, cell, digit);
+        for (const cell of cells) this.place(values, notes, cell, digit);
       }
     });
   }
 
-  erase(): void {
-    const cell = this.selected();
-    if (!this.canEdit(cell)) return;
-    this.change(({ values, notes }) => {
-      if (values[cell]) values[cell] = 0;
-      else notes[cell] = 0;
+  /** Adds a color to every selected cell, or removes it if they all have it. */
+  paint(color: number): void {
+    if (!this.isPlaying()) return;
+    const cells = [...this.selection()];
+    this.change(({ colors }) => {
+      const all = cells.every(cell => has(colors[cell], color));
+      for (const cell of cells) colors[cell] = all ? colors[cell] & ~bit(color) : colors[cell] | bit(color);
     });
+  }
+
+  /** Clears the selected cells: digits first, then notes, then colors. While coloring, only colors. */
+  erase(): void {
+    if (!this.isPlaying()) return;
+    const cells = this.editableCells();
+    this.change(({ values, notes, colors }) => {
+      if (!this.coloring() && cells.some(cell => values[cell])) for (const cell of cells) values[cell] = 0;
+      else if (!this.coloring() && cells.some(cell => notes[cell])) for (const cell of cells) notes[cell] = 0;
+      else for (const cell of this.selection()) colors[cell] = 0;
+    });
+  }
+
+  clearColors(): void {
+    if (!this.isPlaying()) return;
+    this.change(position => (position.colors = Array(81).fill(0)));
   }
 
   fillNotes(): void {
@@ -379,8 +438,9 @@ export class Game {
     return this.puzzle() !== null && !this.locked();
   }
 
-  private canEdit(cell: number): boolean {
-    return this.isPlaying() && this.puzzle()!.givens[cell] === 0;
+  private editableCells(): number[] {
+    const givens = this.puzzle()!.givens;
+    return [...this.selection()].filter(cell => givens[cell] === 0);
   }
 
   /** Fills a cell and rubs the digit out of the notes of every cell that sees it. */
@@ -392,16 +452,18 @@ export class Game {
 
   private change(edit: (next: Position) => void): void {
     const before = this.position();
-    const next = { values: [...before.values], notes: [...before.notes] };
+    const next = { values: [...before.values], notes: [...before.notes], colors: [...before.colors] };
     edit(next);
-    if (next.values.join() === before.values.join() && next.notes.join() === before.notes.join()) return;
+    if (sameDigits(before, next) && before.colors.join() === next.colors.join()) return;
     this.past.update(list => [...list, before]);
     this.future.set([]);
     this.settle(next);
   }
 
   private settle(position: Position): void {
+    const onlyColors = sameDigits(this.position(), position);
     this.position.set(position);
+    if (onlyColors) return this.save(); // Coloring shouldn't put away a hint you are following.
     this.hint.set(null);
     this.wrong.set(new Set());
     this.message.set(null);
@@ -528,7 +590,7 @@ export class Game {
     this.change(({ values, notes }) => {
       if (hint.put) {
         this.place(values, notes, ...hint.put);
-        this.selected.set(hint.put[0]);
+        this.select(hint.put[0]);
       }
       for (const [cell, digit] of hint.el) {
         if (!notes[cell]) notes[cell] = hint.candidates[cell];
@@ -543,15 +605,18 @@ export class Game {
     const puzzle = this.puzzle();
     if (!puzzle || this.waiting()) {
       const label = puzzle ? 'Hidden until you start' : 'Loading';
-      return EDGES.map((classes, index) => ({ index, value: 0, classes, label, marks: [] }));
+      return EDGES.map((classes, index) => ({ index, value: 0, classes, label, marks: [], paint: null }));
     }
 
-    const { values, notes } = this.position();
+    const { values, notes, colors } = this.position();
     const selected = this.selected();
+    const selection = this.selection();
+    const several = selection.size > 1;
+    const coloring = this.coloring();
     const hint = this.hint();
     const wrong = this.wrong();
-    const digit = values[selected];
-    const peers = new Set(PEERS[selected]);
+    const digit = several ? 0 : values[selected];
+    const peers = new Set(several || coloring ? [] : PEERS[selected]);
     const hintCells = new Set(hint?.shown ? hint.cells : []);
     const hintUnits = new Set(hint && !hint.shown ? hint.units.flatMap(u => UNITS[u]) : []);
     const cuts: number[] = Array(81).fill(0);
@@ -562,11 +627,15 @@ export class Game {
       const clash = value !== 0 && PEERS[index].some(p => values[p] === value);
       const classes = [EDGES[index]];
       if (value && !given) classes.push('mine');
-      if (wrong.has(index) || clash) classes.push('bad');
-      else if (hintCells.has(index) || hintUnits.has(index)) classes.push('hint');
+      const painted = colors[index] !== 0;
+      // A solid selection would hide colors, so then it is only an outline.
+      const outlined = selection.has(index) && (several || coloring || (painted && !hint));
+      if (outlined) classes.push('outlined');
+      const urgent = wrong.has(index) || clash ? 'bad' : hintCells.has(index) || hintUnits.has(index) ? 'hint' : '';
+      if (urgent) classes.push(urgent);
       else if (!hint) {
-        if (index === selected) classes.push('sel');
-        else if (digit && value === digit) classes.push('same');
+        if (index === selected && !outlined) classes.push('sel');
+        else if (digit && value === digit && !outlined) classes.push('same');
         else if (peers.has(index)) classes.push('peer');
       }
 
@@ -577,9 +646,13 @@ export class Game {
         classes: has(cuts[index], d) ? 'cut' : !hint && d === digit && has(mask, d) ? 'on' : '',
       }));
 
+      const names = COLOR_NAMES.filter((_, i) => has(colors[index], i + 1));
+      const paint = urgent ? null : paintCell(DIGITS[colors[index]]);
+      if (paint) classes.push('painted');
+
       const content = value ? `${value}${given ? ', given' : ''}` : mask ? `notes ${DIGITS[mask].join(' ')}` : 'empty';
-      const label = `Row ${Math.floor(index / 9) + 1}, column ${(index % 9) + 1}: ${content}`;
-      return { index, value, classes: classes.join(' '), label, marks };
+      const label = `Row ${Math.floor(index / 9) + 1}, column ${(index % 9) + 1}: ${content}${names.length ? `, colored ${names.join(' and ').toLowerCase()}` : ''}`;
+      return { index, value, classes: classes.join(' '), label, marks, paint };
     });
   }
 

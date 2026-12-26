@@ -130,6 +130,19 @@
   background: var(--pink);
 }
 
+#board .painted.same {
+  box-shadow: inset 0 0 0 4px var(--same);
+}
+
+#board .outlined {
+  box-shadow: inset 0 0 0 4px var(--mine);
+}
+
+/* While coloring, a finger on the board selects cells and doesn't scroll the page. */
+#board.coloring button {
+  touch-action: none;
+}
+
 #board .sel {
   background: var(--sel);
   color: var(--selink);
